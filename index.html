@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blooming bouquet</title>
-<meta name="claude:search" content="An animated bouquet of flowers that grows on screen: kraft paper wrapping slides up, stems grow, roses, tulips, daisies, anemones and hydrangeas bloom one by one, then a ribbon bow ties it and petals drift down. Tap the bouquet for a burst of petals, replay the bloom, or arrange a new random bouquet. A flower animation, digital bouquet, or e-card gift.">
+<meta name="description" content="An animated bouquet of flowers that grows on screen: kraft paper wrapping slides up, stems grow, roses, tulips, daisies, anemones and hydrangeas bloom one by one, then a ribbon bow ties it and petals drift down. ">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -191,10 +191,7 @@ svg.addEventListener('click', e => { for (let i = 0; i < 16; i++) petal(e.client
 document.getElementById('replay').addEventListener('click', build);
 document.getElementById('new').addEventListener('click', () => { seed = Math.floor(Math.random() * 1e9); build(); });
 
-const hot = window.claude?.hot;
-hot?.snapshot(() => ({seed}));
-const start = d => { if (d && d.seed) seed = d.seed; build(); };
-hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
+build();
 }
 </script>
 </body>
