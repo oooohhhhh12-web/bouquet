@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blooming bouquet</title>
+<meta name="claude:search" content="An animated bouquet of flowers that grows on screen: kraft paper wrapping slides up, stems grow, roses, tulips, daisies, anemones and hydrangeas bloom one by one, then a ribbon bow ties it and petals drift down. Tap the bouquet for a burst of petals, replay the bloom, or arrange a new random bouquet. A flower animation, digital bouquet, or e-card gift.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f8d9d2,#1d0f18);--glow:light-dark(#fff3ee,#3a1a2c);--ink:light-dark(#3b1024,#f8e4eb);--soft:light-dark(#7a3a52,#d9a9bb);--acc:#d6336c;--acc2:#a61e4d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100svh;background:radial-gradient(ellipse 60% 55% at 50% 52%,var(--glow),transparent 70%),var(--bg);color:var(--ink);font:16px/1.55 "Nunito Sans",system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column;align-items:center;padding:24px 16px 28px}
+header{text-align:center;max-width:640px}
+h1{font:400 clamp(32px,6vw,52px)/1.05 "DM Serif Display",Georgia,serif;margin:0 0 8px}
+header p{margin:0;color:var(--soft)}
+main{flex:1;display:flex;align-items:center;justify-content:center;width:100%}
+svg{width:min(100%,560px);height:auto;max-height:70svh;cursor:pointer;overflow:visible}
+.ctl{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+button{font:700 16px/1 "Nunito Sans",sans-serif;min-height:44px;padding:0 22px;border-radius:999px;border:2px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer;transition:transform .15s,background .15s}
+button.alt{background:transparent;color:var(--ink)}
+button:hover{transform:translateY(-2px)}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+
+/* animation */
+.paper{transform-origin:300px 700px;animation:rise 1s cubic-bezier(.2,.9,.3,1.1) both}
+.stem{stroke-dasharray:1;stroke-dashoffset:1;animation:grow 1.3s var(--d) ease-out forwards}
+.leaf,.sprig{transform:scale(0);animation:pop .9s var(--d) cubic-bezier(.3,1.5,.5,1) forwards}
+.head{transform:scale(0) rotate(-40deg);animation:bloom 1.3s var(--d) cubic-bezier(.25,1.5,.5,1) forwards}
+.nod{animation:nod var(--n) calc(var(--d) + 1.3s) ease-in-out infinite alternate}
+.bow{transform-origin:0 0;transform:scale(0);animation:pop 1s var(--d) cubic-bezier(.3,1.7,.5,1) forwards}
+.sway{transform-origin:300px 690px;animation:sway 6s 3s ease-in-out infinite alternate}
+@keyframes rise{from{transform:translateY(80px) scaleY(.4);opacity:0}}
+@keyframes grow{to{stroke-dashoffset:0}}
+@keyframes pop{to{transform:scale(1)}}
+@keyframes bloom{60%{transform:scale(1.08) rotate(4deg)}to{transform:scale(1) rotate(0)}}
+@keyframes nod{from{transform:rotate(-3deg)}to{transform:rotate(3deg)}}
+@keyframes sway{from{transform:rotate(-1.2deg)}to{transform:rotate(1.2deg)}}
+.petal{position:fixed;top:0;left:0;width:14px;height:14px;border-radius:70% 0 70% 0;pointer-events:none;z-index:5;opacity:.9}
+@media(prefers-reduced-motion:reduce){svg *{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>A bouquet for you</h1>
+  <p>Watch it bloom. Tap the flowers for a shower of petals.</p>
+</header>
+<main><svg id="b" viewBox="0 0 600 720" role="img" aria-label="An animated bouquet of roses, tulips, daisies and hydrangeas wrapped in kraft paper with a pink bow"></svg></main>
+<div class="ctl">
+  <button id="replay">Bloom again</button>
+  <button id="new" class="alt">New bouquet</button>
+</div>
+<script>
+{
+const svg = document.getElementById('b');
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let seed = Math.floor(Math.random() * 1e9), colors = [], petalTimer = null;
+
+const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const ring = (n, f) => Array.from({length: n}, (_, k) => f(k * 360 / n, k)).join('');
+
+// flower heads, drawn around 0,0 with radius about 30
+const kinds = [
+  {w: 3, col: ['#e5485f', '#a91f3a'], draw: rose},
+  {w: 2, col: ['#f7a8bb', '#d8647f'], draw: rose},
+  {w: 2, col: ['#fab68c', '#e07b4f'], draw: rose},
+  {w: 2, col: ['#fffaf3', '#f2b632'], draw: daisy},
+  {w: 1, col: ['#ffd35c', '#e6a91f'], draw: tulip},
+  {w: 1, col: ['#ff8fab', '#e0577b'], draw: tulip},
+  {w: 1, col: ['#fdf4f7', '#2b1a2b'], draw: anemone},
+  {w: 1, col: ['#c0a9f0', '#8c74d6'], draw: hydrangea}
+];
+function rose([a, b]) {
+  return `<circle r="30" fill="${b}"/>` +
+    ring(5, d => `<ellipse cy="-15" rx="17" ry="16" fill="${a}" stroke="${b}" stroke-width="1.5" transform="rotate(${d})"/>`) +
+    ring(5, d => `<ellipse cy="-8" rx="11" ry="11" fill="${a}" stroke="${b}" stroke-width="1.5" transform="rotate(${d + 36})"/>`) +
+    `<circle r="7" fill="${a}"/><path d="M-2,2 a4,4 0 1,1 5,-5 a7,7 0 1,1 -11,8" fill="none" stroke="${b}" stroke-width="2.2" stroke-linecap="round"/>`;
+}
+function daisy([a, b]) {
+  return ring(14, d => `<ellipse cy="-19" rx="5.5" ry="14" fill="${a}" stroke="#0002" stroke-width=".8" transform="rotate(${d})"/>`) +
+    `<circle r="10" fill="${b}"/><circle r="10" fill="none" stroke="#c0860f" stroke-width="2" stroke-dasharray="1.5 3"/>`;
+}
+function tulip([a, b]) {
+  return `<g transform="translate(0,14)"><path d="M-18,-4 C-21,-26 -8,-37 0,-41 C8,-37 21,-26 18,-4 C14,14 -14,14 -18,-4Z" fill="${b}"/>` +
+    `<path d="M-13,-2 C-15,-22 -5,-33 0,-35 C5,-31 3,-14 9,6 C2,12 -10,10 -13,-2Z" fill="${a}"/>` +
+    `<path d="M0,-31 C10,-29 17,-16 15,-2 C13,8 7,12 2,12 C7,0 7,-18 0,-31Z" fill="${a}" opacity=".8"/></g>`;
+}
+function anemone([a, b]) {
+  return ring(6, d => `<circle cy="-16" r="15" fill="${a}" stroke="#d8c3cc" stroke-width="1" transform="rotate(${d})"/>`) +
+    `<circle r="9" fill="${b}"/>` + ring(14, d => `<circle cy="-13" r="1.6" fill="${b}" transform="rotate(${d})"/>`);
+}
+function hydrangea([a, b], r) {
+  let s = `<circle r="31" fill="${b}"/>`;
+  for (let i = 0; i < 22; i++) {
+    const rr = 25 * Math.sqrt((i + .5) / 22), t = i * 2.4, x = Math.cos(t) * rr, y = Math.sin(t) * rr;
+    s += `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${(r() * 90) | 0})">` +
+      ring(4, d => `<ellipse cy="-4" rx="3.6" ry="4.4" fill="${a}" transform="rotate(${d})"/>`) + `<circle r="1.3" fill="${b}"/></g>`;
+  }
+  return s;
+}
+
+function build() {
+  const r = rng(seed), out = [], n = 14, cx = 300, cy = 255;
+  const pick = () => { const t = kinds.reduce((s, k) => s + k.w, 0); let x = r() * t; for (const k of kinds) if ((x -= k.w) < 0) return k; return kinds[0]; };
+  const stemPath = (x, y) => { const bx = cx + (x - cx) * .07, by = 650; return `M${bx},${by} Q${cx + (x - cx) * .45},${(by + y) / 2 + 40} ${x},${y}`; };
+
+  // flower positions: golden-angle spread inside an ellipse
+  let heads = Array.from({length: n}, (_, i) => {
+    const rr = Math.sqrt((i + .5) / n), a = i * 2.39996 + r() * .3;
+    return {x: cx + Math.cos(a) * rr * 168, y: cy + Math.sin(a) * rr * 118 - (1 - rr) * 26, s: 1.15 + r() * .3, k: pick(), o: r()};
+  }).sort((p, q) => p.y - q.y);
+  const order = heads.map((h, i) => i).sort(() => r() - .5);
+  heads.forEach((h, i) => h.d = .8 + order.indexOf(i) * .13);
+  colors = [...new Set(heads.map(h => h.k.col[0]))];
+
+  // back paper
+  out.push(`<g class="paper"><path d="M140,395 L460,395 L330,700 L270,700Z" fill="#c99d72"/><path d="M140,395 L300,420 L460,395" fill="none" stroke="#b78a60" stroke-width="2"/></g>`);
+  out.push(`<g class="sway">`);
+
+  // greenery behind
+  for (let i = 0; i < 9; i++) {
+    const a = Math.PI * (1.02 + i * .12) + r() * .1, x = cx + Math.cos(a) * 205, y = cy + 20 + Math.sin(a) * 160, d = .7 + r() * .6;
+    let leaves = '';
+    for (let j = 1; j < 6; j++) {
+      const t = j / 6, lx = cx + (x - cx) * (.45 + t * .55), ly = 470 + (y - 470) * (.45 + t * .55);
+      leaves += `<ellipse cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" rx="${7 + j}" ry="${4 + j * .6}" fill="${j % 2 ? '#7eab6a' : '#5f8f4e'}" transform="rotate(${(a * 57 + (j % 2 ? 40 : -40)).toFixed(0)} ${lx.toFixed(1)} ${ly.toFixed(1)})"/>`;
+    }
+    out.push(`<path class="stem" pathLength="1" d="${stemPath(x, y)}" stroke="#55804a" stroke-width="3" fill="none" style="--d:${d}s"/>`);
+    out.push(`<g class="sprig" style="transform-origin:${cx}px 470px;--d:${d + .6}s">${leaves}</g>`);
+  }
+  // baby's breath
+  for (let i = 0; i < 7; i++) {
+    const a = Math.PI * (1.05 + i * .15) + r() * .1, x = cx + Math.cos(a) * 190, y = cy + 10 + Math.sin(a) * 140, d = 1 + r() * .8;
+    let dots = '';
+    for (let j = 0; j < 9; j++) {
+      const dx = x + (r() - .5) * 46, dy = y + (r() - .5) * 36;
+      dots += `<path d="M${x},${y + 14} L${dx.toFixed(1)},${dy.toFixed(1)}" stroke="#7a9c6a" stroke-width="1"/><circle cx="${dx.toFixed(1)}" cy="${dy.toFixed(1)}" r="${2.5 + r() * 2}" fill="#fffdf8"/>`;
+    }
+    out.push(`<path class="stem" pathLength="1" d="${stemPath(x, y + 14)}" stroke="#7a9c6a" stroke-width="1.6" fill="none" style="--d:${d}s"/>`);
+    out.push(`<g class="sprig" style="transform-origin:${x.toFixed(1)}px ${(y + 14).toFixed(1)}px;--d:${d + 1}s">${dots}</g>`);
+  }
+  // stems and flowers
+  heads.forEach(h => out.push(`<path class="stem" pathLength="1" d="${stemPath(h.x, h.y)}" stroke="#4f7f40" stroke-width="4" stroke-linecap="round" fill="none" style="--d:${h.d}s"/>`));
+  heads.forEach(h => out.push(
+    `<g transform="translate(${h.x.toFixed(1)},${h.y.toFixed(1)}) scale(${h.s.toFixed(2)})"><g class="nod" style="--d:${h.d + 1}s;--n:${(3 + h.o * 2).toFixed(1)}s">` +
+    `<g class="head" style="--d:${(h.d + 1).toFixed(2)}s">${h.k.draw(h.k.col, r)}</g></g></g>`));
+  // leaves peeking from the paper
+  [[205, 455, -35, 1.1], [395, 455, 35, 1.3], [240, 440, -15, 1.6], [362, 440, 15, 1.5]].forEach(([x, y, a, d]) =>
+    out.push(`<path class="leaf" d="M${x},${y + 30} C${x - 26},${y} ${x - 10},${y - 40} ${x},${y - 55} C${x + 10},${y - 40} ${x + 26},${y} ${x},${y + 30}Z" fill="#6c9d57" stroke="#4f7f40" stroke-width="2" transform="rotate(${a} ${x} ${y + 30})" style="transform-origin:${x}px ${y + 30}px;--d:${d}s"/>`));
+  out.push(`</g>`);
+
+  // front paper, folded in two flaps
+  out.push(`<g class="paper" style="animation-delay:.15s"><path d="M168,428 L310,470 L318,705 L282,705Z" fill="#dcb287"/><path d="M432,428 L300,472 L282,705 L318,705Z" fill="#e8c39b"/>` +
+    `<path d="M168,428 L310,470 M432,428 L300,472" stroke="#c49568" stroke-width="2" fill="none"/></g>`);
+  // bow
+  const last = Math.max(...heads.map(h => h.d)) + 1.6;
+  out.push(`<g transform="translate(300,585)"><g class="bow" style="--d:${last.toFixed(2)}s">` +
+    `<path d="M-3,6 L-30,70 L-17,63 L-10,76Z M3,6 L30,70 L17,63 L10,76Z" fill="var(--acc2)"/>` +
+    `<path d="M0,0 C-30,-34 -66,-12 -56,10 C-46,30 -18,14 0,0Z M0,0 C30,-34 66,-12 56,10 C46,30 18,14 0,0Z" fill="var(--acc)" stroke="var(--acc2)" stroke-width="2"/>` +
+    `<rect x="-12" y="-10" width="24" height="20" rx="8" fill="var(--acc2)"/></g></g>`);
+
+  svg.innerHTML = out.join('');
+  clearTimeout(petalTimer);
+  if (!still) petalTimer = setTimeout(drift, (last + .8) * 1000);
+}
+
+function petal(x, y, burst) {
+  if (still) return;
+  const el = document.createElement('div');
+  el.className = 'petal';
+  el.style.background = colors[(Math.random() * colors.length) | 0] || '#f7a8bb';
+  const sz = 10 + Math.random() * 8;
+  el.style.width = el.style.height = sz + 'px';
+  document.body.appendChild(el);
+  const h = innerHeight, dx = (Math.random() - .5) * (burst ? 260 : 160), up = burst ? -80 - Math.random() * 120 : 0;
+  const dur = burst ? 2200 + Math.random() * 1500 : 6000 + Math.random() * 4000;
+  const rot = (Math.random() - .5) * 900;
+  el.animate([
+    {transform: `translate(${x}px,${y}px) rotate(0deg)`, opacity: 0},
+    {transform: `translate(${x + dx * .4}px,${y + up}px) rotate(${rot * .3}deg)`, opacity: .95, offset: .15},
+    {transform: `translate(${x + dx}px,${h + 30}px) rotate(${rot}deg)`, opacity: .6}
+  ], {duration: dur, easing: burst ? 'cubic-bezier(.2,.6,.5,1)' : 'linear'}).onfinish = () => el.remove();
+}
+function drift() {
+  if (document.querySelectorAll('.petal').length < 18) petal(Math.random() * innerWidth, -20, false);
+  petalTimer = setTimeout(drift, 700 + Math.random() * 600);
+}
+
+svg.addEventListener('click', e => { for (let i = 0; i < 16; i++) petal(e.clientX, e.clientY, true); });
+document.getElementById('replay').addEventListener('click', build);
+document.getElementById('new').addEventListener('click', () => { seed = Math.floor(Math.random() * 1e9); build(); });
+
+const hot = window.claude?.hot;
+hot?.snapshot(() => ({seed}));
+const start = d => { if (d && d.seed) seed = d.seed; build(); };
+hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
+}
+</script>
+</body>
+</html>
